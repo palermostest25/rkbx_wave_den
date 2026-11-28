@@ -50,6 +50,7 @@ struct Embedded { quintptr hwnd = 0; qint64 style = 0, exStyle = 0, owner = 0; }
 std::optional<Embedded> embed(quintptr hwnd, quintptr wave, const QRect &rect, quintptr owner = 0);  // owner: its own, if Wave has it already
 void place(quintptr hwnd, const QRect &rect);
 bool iconic(quintptr hwnd);
+void activate(quintptr hwnd);                             // the window the keyboard types into (Rekordbox's, in Wave)
 void reshow(quintptr hwnd, const QRect &rect);              // an embedded window that went away: up in Wave's page again              // an embedded window, kept where Wave's page is
 void unembed(const Embedded &embedded);
 bool splitScreenFromMenu(quintptr hwnd);                   // View › Show Split Screen, when there is a native menu

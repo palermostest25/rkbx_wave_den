@@ -146,6 +146,7 @@ std::optional<Embedded> embed(quintptr hwnd, quintptr wave, const QRect &rect, q
 }
 
 bool iconic(quintptr hwnd) { return IsWindow(h(hwnd)) && IsIconic(h(hwnd)); }
+void activate(quintptr hwnd) { if (IsWindow(h(hwnd))) SetForegroundWindow(h(hwnd)); }
 
 void reshow(quintptr hwnd, const QRect &rect) {
     HWND w = h(hwnd);
@@ -344,6 +345,7 @@ void setTopmost(quintptr, bool) {}
 std::optional<Embedded> embed(quintptr, quintptr, const QRect &, quintptr) { return std::nullopt; }
 void place(quintptr, const QRect &) {}
 bool iconic(quintptr) { return false; }
+void activate(quintptr) {}
 void reshow(quintptr, const QRect &) {}
 void unembed(const Embedded &) {}
 bool splitScreenFromMenu(quintptr) { return false; }

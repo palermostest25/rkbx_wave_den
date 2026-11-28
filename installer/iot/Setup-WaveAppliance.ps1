@@ -180,6 +180,17 @@ if ($NoFastStartup) {
     }
 }
 
+# --- Touch keyboard ---------------------------------------------------------------------------------------------
+Say 'Touch keyboard services on (Windows'' touch keyboard without its desktop)'
+Step 'the touch keyboard''s services start with Windows' {
+    foreach ($name in 'TabletInputService', 'TextInputManagementService') {
+        $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+        if (-not $service) { continue }
+        Set-Service -Name $name -StartupType Automatic
+        if ($service.Status -ne 'Running') { Start-Service -Name $name -ErrorAction SilentlyContinue }
+    }
+}
+
 # --- 5. Notifications ----------------------------------------------------------------------------------------------
 Say '5. No notifications over Wave'
 Step "notifications off for $User" {
