@@ -5,6 +5,7 @@
 #include "app/session.h"
 #include "core/clock.h"
 #include "core/keys.h"
+#include "host/power.h"
 #include "host/rekordbox.h"
 #include "host/windows.h"
 #include "ui/browser.h"
@@ -27,6 +28,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QProcess>
+#include <QPushButton>
 #include <QScreen>
 #include <QShortcut>
 #include <QStackedWidget>
@@ -121,6 +123,14 @@ MainWindow::MainWindow(Session *session, QWidget *parent)
     setKeyNotation(session_->settings.text("key_notation"));
     setMinimumSize(640, 400);
     resize(1280, 800);
+    // The session ending (Windows restarting or shutting down): Wave closes for real, appliance or not.
+    connect(qApp, &QGuiApplication::commitDataRequest, this, [this] { powering_ = true; });
+    if (appliance()) {
+        // The computer's only screen: full screen and on top always, and Wave's own keyboard (Windows' needs its desktop).
+        session_->settings.setFillDisplay(true);
+        session_->settings.setView("always_on_top", true);
+        session_->settings.setView("keyboard", "wave");
+    }
     setWindowFlag(Qt::WindowStaysOnTopHint, session_->settings.flag("always_on_top"));
     root_ = new QWidget;
     setCentralWidget(root_);
@@ -196,9 +206,9 @@ MainWindow::MainWindow(Session *session, QWidget *parent)
     minimiseButton_->setAccessibleName(QStringLiteral("Minimise Wave"));
     minimiseButton_->setToolTip(QStringLiteral("Minimise Wave"));
     top->addWidget(minimiseButton_);
-    closeButton_ = toolbarButton(QString(QChar(0x2715)), [this] { close(); });
-    closeButton_->setAccessibleName(QStringLiteral("Close Wave"));
-    closeButton_->setToolTip(QStringLiteral("Close Wave"));
+    closeButton_ = toolbarButton(QString(QChar(0x2715)), [this] { appliance() ? showPowerMenu() : void(close()); });
+    closeButton_->setAccessibleName(appliance() ? QStringLiteral("Sleep, restart or shut down") : QStringLiteral("Close Wave"));
+    closeButton_->setToolTip(appliance() ? QStringLiteral("Sleep, restart or shut down the computer") : QStringLiteral("Close Wave"));
     top->addWidget(closeButton_);
     // Short of room (a small screen, CONNECT and UPDATE up): the words beside the clock give way, never the buttons.
     for (QLabel *l : {status_, master_, battery_}) {
@@ -1396,8 +1406,8 @@ void MainWindow::changeEvent(QEvent *e) {
         if (isMinimized()) QTimer::singleShot(300, this, [this] { putAwayStrays(); });
         paceFrames();
         const bool full = isFullScreen();
-        minimiseButton_->setVisible(full);
-        closeButton_->setVisible(full);
+        minimiseButton_->setVisible(full && !appliance());  // nothing behind Wave to minimise to
+        closeButton_->setVisible(full || appliance());
     }
     QMainWindow::changeEvent(e);
 }
@@ -1406,6 +1416,8 @@ bool MainWindow::nativeEvent(const QByteArray &type, void *message, qintptr *res
 #ifdef Q_OS_WIN
     // Back from sleep: Windows may have dropped Wave's full screen and on-top, and the music stick may be reconnecting.
     const MSG *msg = static_cast<const MSG *>(message);
+    // Windows ending the session (a restart from Windows Update, the maintenance desktop's Start menu): Wave closes.
+    if (type == "windows_generic_MSG" && msg && (msg->message == WM_QUERYENDSESSION || msg->message == WM_ENDSESSION)) powering_ = true;
     if (type == "windows_generic_MSG" && msg && msg->message == WM_POWERBROADCAST && msg->wParam == PBT_APMRESUMEAUTOMATIC) {
         qCInfo(lcWindow) << "Woke from sleep";
         connectedScreen_ = nullptr;  // bind the monitor afresh
@@ -1733,7 +1745,67 @@ void MainWindow::toggleFullscreen() {
     }
 }
 
+void MainWindow::showPowerMenu() {
+    // Appliance mode: Wave is the computer's only screen, so × (and Alt+F4) is the power button.
+    QMessageBox box(this);
+    box.setWindowTitle(QStringLiteral("Rekordbox Wave"));
+    box.setText(QStringLiteral("Sleep, restart or shut down?"));
+    box.setInformativeText(QStringLiteral("DESKTOP opens Windows' desktop for maintenance (Windows Update, drivers); Wave stays open."));
+    QPushButton *sleep = box.addButton(QStringLiteral("SLEEP"), QMessageBox::AcceptRole);
+    QPushButton *restart = box.addButton(QStringLiteral("RESTART"), QMessageBox::AcceptRole);
+    QPushButton *off = box.addButton(QStringLiteral("SHUT DOWN"), QMessageBox::AcceptRole);
+    QPushButton *desk = box.addButton(QStringLiteral("DESKTOP"), QMessageBox::AcceptRole);
+    box.addButton(QStringLiteral("CANCEL"), QMessageBox::RejectRole);
+    for (QAbstractButton *b : box.buttons()) b->setMinimumSize(150, 56);  // fingertips
+    box.exec();
+    QAbstractButton *chosen = box.clickedButton();
+    if (chosen == sleep) {
+        qCInfo(lcWindow) << "Appliance: sleep";
+        persist();
+        if (const QString why = host::power::sleep(); !why.isEmpty()) showBanner(QStringLiteral("Didn't sleep: ") + why, "warn", {}, {}, 6000);
+    } else if (chosen == restart || chosen == off) {
+        powerOff(chosen == restart);
+    } else if (chosen == desk) {
+        qCInfo(lcWindow) << "Appliance: Windows' desktop for maintenance";
+        if (const QString why = host::power::desktop(); !why.isEmpty()) { showBanner(why, "warn", {}, {}, 6000); return; }
+        setOnTop(false);
+        showMinimized();  // the taskbar brings Wave back
+    }
+}
+
+void MainWindow::powerOff(bool restart) {
+    // Never with music playing; Rekordbox asked to quit first (it saves its library), then Windows restarts or shuts down.
+    for (int i = 0; i < 4; ++i)
+        if (session_->playing(i)) {
+            showBanner(QStringLiteral("Deck %1 is playing: stop it first").arg(i + 1), "warn", {}, {}, 6000);
+            return;
+        }
+    qCInfo(lcWindow) << "Appliance:" << (restart ? "restart" : "shut down");
+    powering_ = true;
+    persist();
+    showBanner(restart ? QStringLiteral("Restarting…") : QStringLiteral("Shutting down…"), "info", {}, {}, 0, "power");
+    if (session_->host()) session_->host()->quit(false);
+    const double began = now();
+    auto *wait = new QTimer(this);
+    connect(wait, &QTimer::timeout, this, [this, wait, began, restart] {
+        if (host::rekordboxPid() && now() - began < 20) return;  // Rekordbox closing (a big library takes a while)
+        wait->deleteLater();
+        if (const QString why = restart ? host::power::restart() : host::power::shutDown(); !why.isEmpty()) {
+            powering_ = false;
+            hideBanner("power");
+            showBanner(why, "warn", {}, {}, 8000);
+        }
+    });
+    wait->start(250);
+}
+
 void MainWindow::closeEvent(QCloseEvent *e) {
+    if (appliance() && !updating_ && !powering_) {
+        // Nothing behind Wave: closing it would leave a black screen. Alt+F4 or × is the power button instead.
+        e->ignore();
+        QTimer::singleShot(0, this, [this] { showPowerMenu(); });
+        return;
+    }
     qCInfo(lcWindow) << "Wave is closing";
     if (rekordboxBrowsing_) leaveRekordbox();
     if (session_->host() && session_->settings.flag("quit_rekordbox") && !updating_) {

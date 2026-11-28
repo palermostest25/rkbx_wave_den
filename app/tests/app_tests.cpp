@@ -1,6 +1,7 @@
 // Wave around the core: Rekordbox's host policy (the Python app's tests, ported case by case), its popups,
 // the controller's maps, the updater's choices, and the window itself, driven as a DJ would.
 #include "app/diagnostics.h"
+#include "app/gig.h"
 #include "app/session.h"
 #include "app/updater.h"
 #include "core/bridge.h"
@@ -77,6 +78,14 @@ class AppTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void anUpdateKeepsApplianceMode() {
+        // Wave as the computer's only screen restarts after an update as it started: --appliance again.
+        QVERIFY(relaunchArguments().isEmpty());
+        setAppliance(true);
+        QCOMPARE(relaunchArguments(), QStringList{QStringLiteral("--appliance")});
+        setAppliance(false);
+        QVERIFY(!appliance());
+    }
     void diagnosticsFitAndHideNames() {
         // Names blanked, the newest lines kept, the page's address short enough for GitHub, the clipboard copy longer.
         QString log;

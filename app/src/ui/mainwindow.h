@@ -69,7 +69,9 @@ public:
     void checkForUpdate(bool asked);
     void installWave();
     void openLog();
-    void sendDiagnostics();  // the log as a GitHub issue, filled in for the DJ to submit
+    void sendDiagnostics();
+    void showPowerMenu();          // appliance mode: sleep, restart, shut down, or Windows' desktop
+    void powerOff(bool restart);  // the log as a GitHub issue, filled in for the DJ to submit
     void persist();
     void firstRun(bool install, bool setup);
     void showBanner(const QString &text, const QString &tone = "info", const QString &action = {},
@@ -163,7 +165,8 @@ private:
     void putAwayStrays();
     double minimisedAt_ = 0;
     quintptr mainTaken_ = 0, prefsTaken_ = 0;
-    bool onTop_ = false;  // as last set, for the log  // Rekordbox's main window and Preferences, as Wave last took them
+    bool onTop_ = false;
+    bool powering_ = false;  // restarting or shutting down (appliance mode): closing for real  // as last set, for the log  // Rekordbox's main window and Preferences, as Wave last took them
     bool splitAsked_ = false;
     quintptr splitWindow_ = 0;
     double splitReshownLogged_ = 0, splitScanAt_ = 0;

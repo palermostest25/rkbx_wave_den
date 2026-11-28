@@ -94,7 +94,8 @@ int main(int argc, char **argv) {
     const QCommandLineOption afterInstall("after-install");
     const QCommandLineOption selfCheck("self-check", "Check this build can read artwork and reach GitHub over HTTPS.");
     const QCommandLineOption page("page", "Open on <page>: settings, browser, or a settings page.", "page");
-    args.addOptions({demo, config, smoke, setup, installRekordbox, installSelf, replace, uninstall, uninstallNow, afterInstall, page, selfCheck});
+    const QCommandLineOption applianceMode("appliance", "Wave as the computer's only screen (Windows IoT Enterprise shell): × offers sleep, restart, shut down.");
+    args.addOptions({demo, config, smoke, setup, installRekordbox, installSelf, replace, uninstall, uninstallNow, afterInstall, page, selfCheck, applianceMode});
     args.process(app);
 
     if (args.isSet(selfCheck)) {
@@ -110,9 +111,10 @@ int main(int argc, char **argv) {
     if (args.isSet(uninstall)) return wave::install::runUninstall(true);
     if (args.isSet(uninstallNow)) return wave::install::runUninstall(false);
 
+    wave::setAppliance(args.isSet(applianceMode));
     const bool demoMode = args.isSet(demo), smokeTest = args.isSet(smoke);
     const bool logged = wave::setupLogging(wave::logFolder());
-    qCInfo(lcMain) << "Rekordbox Wave" << wave::version() << "starting on" << QSysInfo::prettyProductName() << (demoMode ? "(demo)" : "(live)");
+    qCInfo(lcMain) << "Rekordbox Wave" << wave::version() << "starting on" << QSysInfo::prettyProductName() << (demoMode ? "(demo)" : "(live)") << (wave::appliance() ? "as the computer's only screen" : "");
     std::unique_ptr<wave::SingleInstance> instance;
     if (!smokeTest && !demoMode) {
         instance = std::make_unique<wave::SingleInstance>();
