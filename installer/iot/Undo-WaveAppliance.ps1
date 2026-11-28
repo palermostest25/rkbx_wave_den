@@ -88,6 +88,12 @@ Step 'automatic sign-in off, and the installer''s startup task removed' {
     Remove-Value $winlogon 'DefaultPassword'
     Unregister-ScheduledTask -TaskName 'Rekordbox Wave appliance' -Confirm:$false -ErrorAction SilentlyContinue
 }
+Step 'a password when it wakes from sleep again' {
+    Remove-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51' -ErrorAction SilentlyContinue
+    & powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_NONE CONSOLELOCK 1 | Out-Null
+    & powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_NONE CONSOLELOCK 1 | Out-Null
+    & powercfg.exe /setactive SCHEME_CURRENT | Out-Null
+}
 Step "Windows Update as Windows' default again" {
     $au = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
     foreach ($name in 'NoAutoUpdate', 'AUOptions', 'NoAutoRebootWithLoggedOnUsers') { Remove-Value $au $name }

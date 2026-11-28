@@ -161,13 +161,22 @@ else {
 }
 
 # --- 4. Power ------------------------------------------------------------------------------------------------------
-Say '4. Sleep from the lid and the power button; fast startup'
+Say '4. Sleep from the lid and the power button, waking without a password; fast startup'
 Step 'lid and power button: sleep' {
     foreach ($setting in 'LIDACTION', 'PBUTTONACTION') {
         & powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_BUTTONS $setting 1 | Out-Null
         & powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS $setting 1 | Out-Null
     }
     & powercfg.exe /setactive SCHEME_CURRENT | Out-Null
+}
+Step 'no password when it wakes from sleep (straight back into Wave)' {
+    & powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 | Out-Null
+    & powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_NONE CONSOLELOCK 0 | Out-Null
+    & powercfg.exe /setactive SCHEME_CURRENT | Out-Null
+    # As a policy too, so a change of power plan doesn't bring the password back ("Require a password when a computer wakes").
+    $wake = 'HKLM:\SOFTWARE\Policies\Microsoft\Power\PowerSettings\0e796bdb-100d-47d6-a2d5-f7d2daa51f51'
+    Set-Value $wake 'ACSettingIndex' 0
+    Set-Value $wake 'DCSettingIndex' 0
 }
 if ($NoFastStartup) {
     Step 'fast startup off (another system boots from this computer)' {
