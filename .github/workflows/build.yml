@@ -141,7 +141,13 @@ jobs:
         run: |
           name=$([ "$(uname -m)" = arm64 ] && echo AppleSilicon || echo Intel)
           mkdir dmg && cp -R "dist/Rekordbox Wave.app" dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname "Rekordbox Wave" -srcfolder dmg -format UDZO "dist/Rekordbox-Wave-macOS-$name.dmg"
+          # hdiutil now and then fails with "Resource busy" on GitHub's macOS runners: tried up to three times.
+          for attempt in 1 2 3; do
+            rm -f "dist/Rekordbox-Wave-macOS-$name.dmg"
+            hdiutil create -volname "Rekordbox Wave" -srcfolder dmg -format UDZO "dist/Rekordbox-Wave-macOS-$name.dmg" && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "hdiutil failed (attempt $attempt): trying again"; sleep 10
+          done
       - name: Name the Windows download
         if: runner.os == 'Windows'
         shell: bash
@@ -178,6 +184,7 @@ jobs:
           name: python-wave-${{ matrix.os }}
           path: |
             dist/Rekordbox-Wave-*.exe
+            dist/Rekordbox-Wave-*.zip
             dist/*.dmg
           if-no-files-found: error
       - name: Smoke test packaged imports and entry point
@@ -340,6 +347,25 @@ jobs:
           Start-Sleep -Seconds 6
           if (Test-Path "$env:ProgramFiles\Rekordbox Wave") { throw "Wave's folder is still there" }
           if (Test-Path "$env:PUBLIC\Desktop\Rekordbox Wave.lnk") { throw "The desktop shortcut is still there" }
+      - name: Package and check the Windows IoT kit
+        if: runner.os == 'Windows'
+        shell: powershell
+        # Windows PowerShell 5.1, as on the DJ computer: both scripts must parse, and the setup's dry run must go through.
+        run: |
+          foreach ($script in Get-ChildItem installer\iot\*.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Host "$($script.Name):$($_.Extent.StartLineNumber) $($_.Message)" }; throw "$($script.Name) doesn't parse" }
+          }
+          & .\installer\iot\Setup-WaveAppliance.ps1 -User $env:USERNAME -WavePath (Resolve-Path "dist\Rekordbox Wave.exe").Path -DryRun
+          if (-not $?) { throw "The setup's dry run failed" }
+          & .\installer\iot\Undo-WaveAppliance.ps1 -User $env:USERNAME -DryRun
+          if (-not $?) { throw "The undo's dry run failed" }
+          New-Item -ItemType Directory -Force kit | Out-Null
+          Copy-Item installer\iot\*.ps1 kit\
+          Copy-Item docs\windows-iot.md kit\GUIDE.md
+          Set-Content kit\README.txt "Rekordbox Wave appliance kit for Windows 11 IoT Enterprise.`r`nRead GUIDE.md first (also at https://github.com/palermostest25/rkbx_wave_den/blob/main/docs/windows-iot.md).`r`nRun Setup-WaveAppliance.ps1 as an administrator; Undo-WaveAppliance.ps1 reverses it."
+          Compress-Archive -Path kit\* -DestinationPath dist\Rekordbox-Wave-Windows-IoT-Kit.zip -Force
       - name: Package for macOS
         if: runner.os == 'macOS'
         run: |
@@ -353,13 +379,20 @@ jobs:
           "dmg/Rekordbox Wave.app/Contents/MacOS/Rekordbox Wave" --self-check
           "dmg/Rekordbox Wave.app/Contents/MacOS/Rekordbox Wave" --demo --config validation/profile.json --smoke-test "$PWD/validation/mac-demo.png"
           ln -s /Applications dmg/Applications
-          hdiutil create -volname "Rekordbox Wave" -srcfolder dmg -format UDZO "dist/Rekordbox-Wave-macOS-$name.dmg"
+          # hdiutil now and then fails with "Resource busy" on GitHub's macOS runners: tried up to three times.
+          for attempt in 1 2 3; do
+            rm -f "dist/Rekordbox-Wave-macOS-$name.dmg"
+            hdiutil create -volname "Rekordbox Wave" -srcfolder dmg -format UDZO "dist/Rekordbox-Wave-macOS-$name.dmg" && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "hdiutil failed (attempt $attempt): trying again"; sleep 10
+          done
       - uses: actions/upload-artifact@v4
         if: runner.os != 'Linux'
         with:
           name: wave-release-${{ matrix.os }}
           path: |
             dist/Rekordbox-Wave-*.exe
+            dist/Rekordbox-Wave-*.zip
             dist/*.dmg
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

@@ -83,6 +83,14 @@ LONG WINAPI crashed(EXCEPTION_POINTERS *info) {
 
 QString logFolder() { return QDir(settingsFolder()).filePath("logs"); }
 
+namespace {
+bool applianceMode = false;
+}  // namespace
+
+void setAppliance(bool on) { applianceMode = on; }
+bool appliance() { return applianceMode; }
+QStringList relaunchArguments() { return applianceMode ? QStringList{QStringLiteral("--appliance")} : QStringList{}; }
+
 bool setupLogging(const QString &folder) {
     if (!QDir().mkpath(folder)) return false;
     logPath = QDir(folder).filePath("wave.log");

@@ -1,5 +1,7 @@
 #include "app/updater.h"
 
+#include "app/gig.h"
+
 #include "app/install.h"
 
 #include <QCoreApplication>
@@ -178,7 +180,7 @@ QString Updater::swapIn(const QString &file) {
             return QStringLiteral("The new Wave could not be put in place");
         }
     }
-    if (!QProcess::startDetached(exe, {}, folder)) return QStringLiteral("The new Wave did not start");
+    if (!QProcess::startDetached(exe, relaunchArguments(), folder)) return QStringLiteral("The new Wave did not start");
     return {};
 #elif defined(Q_OS_MACOS)
     QDir app(QCoreApplication::applicationDirPath());

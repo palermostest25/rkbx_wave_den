@@ -86,6 +86,14 @@ once, and it can be removed from **Settings → Apps**.
    *cannot verify* it: click **Done**, then open **System Settings → Privacy & Security**, scroll down,
    click **Open Anyway** next to Rekordbox Wave and confirm. You only do this once.
 
+### Optional: a dedicated DJ computer (Windows 11 IoT Enterprise)
+
+For a computer given over to DJing alone, Wave can be the whole screen: it switches on straight into Wave, with no
+Windows desktop, sign-in or logo, no notifications, and no Windows updates unless you choose them. That uses
+Windows 11 IoT Enterprise LTSC and the **`Rekordbox-Wave-Windows-IoT-Kit.zip`** download (a setup script, its undo,
+and the guide). Everything is in **[docs/windows-iot.md](docs/windows-iot.md)**. Ordinary Windows and macOS stay the
+main way to run Wave; nothing changes for them.
+
 ### Updates
 
 From 2.3.3, Wave checks GitHub for a newer release when it starts and every few hours. When there is
