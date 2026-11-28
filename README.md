@@ -88,18 +88,56 @@ once, and it can be removed from **Settings → Apps**.
 
 ### Optional: a dedicated DJ computer (Windows 11 IoT Enterprise)
 
-For a computer given over to DJing, Wave can be the whole screen: it switches on straight into Wave, with no Windows
-desktop, sign-in or logo, no notifications, and no Windows updates unless you choose them. On Windows 11 IoT
-Enterprise LTSC, signed in as its administrator, one line installs and sets up everything (WebView2, Rekordbox
-7.2.19, your controller's driver, Wave, automatic sign-in, the lockdown):
+For a computer given over to DJing: it switches on straight into Wave, like a CDJ. No Windows desktop, sign-in
+screen or logo (black, then Wave's loading bar), no notifications, the Windows key does nothing, no Windows updates
+or restarts unless you choose them, the lid sleeps it and it wakes into Wave, and Wave restarts itself if it ever
+crashes. Ordinary Windows and macOS stay the main way to run Wave; nothing changes for them.
 
-```powershell
-irm https://github.com/palermostest25/rkbx_wave_den/releases/latest/download/install-iot.ps1 | iex
-```
+**Step by step:**
 
-The full guide, including installing beside GRUB / Bliss OS or another Windows, is
-**[docs/windows-iot.md](docs/windows-iot.md)** (the scripts are also in **`Rekordbox-Wave-Windows-IoT-Kit.zip`**).
-Ordinary Windows and macOS stay the main way to run Wave; nothing changes for them.
+1. **Back up** your music and your Rekordbox library (Rekordbox: File > Library > Backup Library) to an external
+   drive.
+2. **Get Windows 11 IoT Enterprise LTSC 2024**, x64, not an "N" edition: free for 90 days from Microsoft's
+   [Evaluation Center](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-11-iot-enterprise-ltsc), or a
+   licence from an authorised reseller.
+3. **Install it** from a USB stick made with [Rufus](https://rufus.ie). Keeping Bliss OS / GRUB or your current
+   Windows? Follow [Beside another system](docs/windows-iot.md#beside-another-system-grub-bliss-os-another-windows)
+   so nothing else is touched.
+4. **Give your account a password.** The account you made while installing is the administrator, your way in for
+   maintenance. No password? **Ctrl+Alt+Del > Change a password**, leave *Old password* empty, type a new one twice.
+5. **Drivers and Windows Update, to the end.** Install your computer maker's drivers if anything's missing (a Surface:
+   its *Surface drivers and firmware* `.msi`). Then **Settings > Windows Update > Check for updates**: install, restart,
+   and repeat until nothing is left. **Let it finish before the next step**: Windows can't turn the appliance features
+   on while it's installing updates (the installer checks, and asks for a restart if one is waiting).
+6. **Run the one line.** Right-click **Start > Windows PowerShell (Admin)** (or Terminal (Admin)), say **Yes**, and
+   paste:
+
+   ```powershell
+   irm https://github.com/palermostest25/rkbx_wave_den/releases/latest/download/install-iot.ps1 | iex
+   ```
+
+   In the window that opens:
+   - **This computer**: every line should say **OK** (if one says **NO**, it tells you what to do);
+   - **The DJ account**: keep the name `DJ` and give it its own password. Wave runs as this account, which signs in
+     by itself; your account stays the administrator;
+   - **Your controller**: pick it (the DDJ-FLX10 is first). Its driver comes from inside Rekordbox; its installer
+     pops up for a few clicks;
+   - **Options**: leave them as they are;
+   - **INSTALL**, and wait: Rekordbox is about 660 MB. Each download is checked (checksums and AlphaTheta's or
+     Microsoft's signatures) before it runs.
+7. **RESTART NOW.** It may restart once or twice more by itself while it finishes; then Wave appears.
+8. **Set Rekordbox up once**, in Wave: **REKORDBOX** to sign in to your Rekordbox account; **RB SETTINGS** > Audio to
+   choose your controller; restore your library backup; sign in to Beatport and the like (BEATPORT in Wave).
+9. **Play a couple of full practice sets** on it, sleep and wake included, before trusting it at a gig.
+
+**Day to day:** close the lid (or the power button) to sleep. **×** in Wave's top right offers SLEEP, RESTART,
+SHUT DOWN and DESKTOP (Windows' desktop, for maintenance). Wave refuses to restart or shut down while a deck is
+playing. For Windows Update or drivers: **Ctrl+Alt+Del > Switch user** and sign in to your administrator account.
+
+Stopped with a message in red? Put it right and run the line again: it picks up where it stopped. Its log is
+`C:\ProgramData\RekordboxWave\install-iot.log`. Everything else, including how to undo it, is in
+**[docs/windows-iot.md](docs/windows-iot.md)**. The same scripts, for doing it by hand, are in
+**`Rekordbox-Wave-Windows-IoT-Kit.zip`**.
 
 ### Updates
 

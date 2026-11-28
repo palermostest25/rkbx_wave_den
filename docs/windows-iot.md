@@ -52,10 +52,13 @@ in PowerShell, `Get-FileHash .\the-file.iso`.
 3. If Setup offers it, choose **Previous version of Setup** (its disk screen is clearer). **Custom: install Windows
    only**; to give the whole computer to it, delete every partition on its drive and install to the unallocated space.
 4. When Windows asks for an account, create your **administrator** account, for example `Admin`, **with a password**.
-   It stays your way in for maintenance; the one line creates the DJ account.
+   It stays your way in for maintenance; the one line creates the DJ account. Made it without a password? Press
+   **Ctrl+Alt+Del › Change a password**, leave *Old password* empty and type a new one twice (the one line won't go on
+   while it has none).
 5. Signed in as Admin: install the computer maker's drivers if needed, connect to the internet, and run
-   **Settings › Windows Update** until nothing is left (restarting as it asks). This is the last time Windows Update
-   does anything by itself.
+   **Settings › Windows Update** until nothing is left (restarting as it asks). **Let it finish before the one line**:
+   Windows can't turn the appliance features on while it's installing updates, and could restart in the middle (the
+   one line waits for a pending restart). This is the last time Windows Update does anything by itself.
 
 ## Beside another system (GRUB, Bliss OS, another Windows)
 
@@ -126,8 +129,9 @@ irm https://github.com/palermostest25/rkbx_wave_den/releases/latest/download/ins
 
 A window opens:
 
-1. **This computer:** it checks the Windows edition (IoT Enterprise), x64, the internet and free space, and whether
-   another system boots from this computer.
+1. **This computer:** it checks the Windows edition (IoT Enterprise), x64, the internet, free space, that no Windows
+   update waits for a restart, and that your account has a password; and whether another system boots from this
+   computer.
 2. **The DJ account:** a name (`DJ`) and a password. It's a standard account that signs in by itself.
 3. **Your controller:** pick it, for example **DDJ-FLX10**. Its Windows driver comes from inside Rekordbox 7.2.19,
    about 50 Pioneer DJ / AlphaTheta units in all. Not listed? Choose *Another controller*, and your browser opens
