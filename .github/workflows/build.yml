@@ -141,7 +141,13 @@ jobs:
         run: |
           name=$([ "$(uname -m)" = arm64 ] && echo AppleSilicon || echo Intel)
           mkdir dmg && cp -R "dist/Rekordbox Wave.app" dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname "Rekordbox Wave" -srcfolder dmg -format UDZO "dist/Rekordbox-Wave-macOS-$name.dmg"
+          # hdiutil now and then fails with "Resource busy" on GitHub's macOS runners: tried up to three times.
+          for attempt in 1 2 3; do
+            rm -f "dist/Rekordbox-Wave-macOS-$name.dmg"
+            hdiutil create -volname "Rekordbox Wave" -srcfolder dmg -format UDZO "dist/Rekordbox-Wave-macOS-$name.dmg" && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "hdiutil failed (attempt $attempt): trying again"; sleep 10
+          done
       - name: Name the Windows download
         if: runner.os == 'Windows'
         shell: bash
@@ -373,7 +379,13 @@ jobs:
           "dmg/Rekordbox Wave.app/Contents/MacOS/Rekordbox Wave" --self-check
           "dmg/Rekordbox Wave.app/Contents/MacOS/Rekordbox Wave" --demo --config validation/profile.json --smoke-test "$PWD/validation/mac-demo.png"
           ln -s /Applications dmg/Applications
-          hdiutil create -volname "Rekordbox Wave" -srcfolder dmg -format UDZO "dist/Rekordbox-Wave-macOS-$name.dmg"
+          # hdiutil now and then fails with "Resource busy" on GitHub's macOS runners: tried up to three times.
+          for attempt in 1 2 3; do
+            rm -f "dist/Rekordbox-Wave-macOS-$name.dmg"
+            hdiutil create -volname "Rekordbox Wave" -srcfolder dmg -format UDZO "dist/Rekordbox-Wave-macOS-$name.dmg" && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "hdiutil failed (attempt $attempt): trying again"; sleep 10
+          done
       - uses: actions/upload-artifact@v4
         if: runner.os != 'Linux'
         with:
