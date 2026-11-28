@@ -126,10 +126,9 @@ MainWindow::MainWindow(Session *session, QWidget *parent)
     // The session ending (Windows restarting or shutting down): Wave closes for real, appliance or not.
     connect(qApp, &QGuiApplication::commitDataRequest, this, [this] { powering_ = true; });
     if (appliance()) {
-        // The computer's only screen: full screen and on top always, and Wave's own keyboard (Windows' needs its desktop).
+        // The computer's only screen: full screen and on top always.
         session_->settings.setFillDisplay(true);
         session_->settings.setView("always_on_top", true);
-        session_->settings.setView("keyboard", "wave");
     }
     setWindowFlag(Qt::WindowStaysOnTopHint, session_->settings.flag("always_on_top"));
     root_ = new QWidget;
@@ -158,6 +157,12 @@ MainWindow::MainWindow(Session *session, QWidget *parent)
 #endif
     if (session_->demo()) rekordboxButton_->hide();
     top->addWidget(rekordboxButton_);
+    // Windows' keyboard, for typing in Rekordbox's own fields (Beatport's search and sign-in) or, chosen in Settings, Wave's.
+    keyboardButton_ = toolbarButton(QString(QChar(0x2328)), [this] { toggleKeyboard(); });
+    keyboardButton_->setAccessibleName(QStringLiteral("Keyboard"));
+    keyboardButton_->setToolTip(QStringLiteral("Windows' touch keyboard (or its On-Screen Keyboard)"));
+    keyboardButton_->hide();
+    top->addWidget(keyboardButton_);
     top->addStretch();
     // The portable download, not installed yet: INSTALL puts it in Program Files with shortcuts.
     installButton_ = toolbarButton(QStringLiteral("INSTALL"), [this] { installWave(); });
@@ -215,7 +220,8 @@ MainWindow::MainWindow(Session *session, QWidget *parent)
         l->setMinimumWidth(1);
         l->setSizePolicy(QSizePolicy::Preferred, l->sizePolicy().verticalPolicy());
     }
-    for (QWidget *w : std::initializer_list<QWidget *>{count_, browseButton_, rekordboxButton_, installButton_, connectButton_,
+    keyboardButton_->setMinimumWidth(keyboardButton_->sizeHint().height());
+    for (QWidget *w : std::initializer_list<QWidget *>{count_, browseButton_, rekordboxButton_, keyboardButton_, installButton_, connectButton_,
                                                        updateButton_, clock_, prefsButton_, settingsButton_})
         w->setSizePolicy(QSizePolicy::Fixed, w->sizePolicy().verticalPolicy());
     for (QPushButton *b : {minimiseButton_, closeButton_}) {
@@ -537,6 +543,9 @@ void MainWindow::syncNav() {
     mark(prefsButton_, "selected", prefs);
     if (prefs) mark(browseButton_, "selected", false);
     mark(settingsButton_, "selected", pages_->currentWidget() == settings_);
+#ifdef Q_OS_WIN
+    if (keyboardButton_) keyboardButton_->setVisible(!session_->demo() && (rekordboxBrowsing_.has_value() || session_->settings.text("keyboard") == QLatin1String("windows")));
+#endif
 }
 
 void MainWindow::toggleSettings() {
@@ -555,12 +564,23 @@ void MainWindow::showPage(const QString &name) {
 
 void MainWindow::browse(bool byKnob) {
     // BROWSE on screen, or VIEW on the controller: the browser chosen in Settings opens, or closes.
+    const char *by = byKnob ? "VIEW" : "BROWSE";
     if (rekordboxBrowsing_ || pendingStreaming_) {
+        qCInfo(lcWindow) << by << ": closing Rekordbox's browser" << (rekordboxBrowsing_ ? rekordboxBrowsing_->service : *pendingStreaming_);
         if (pendingStreaming_) { pendingStreaming_.reset(); hideBanner("streaming"); }
         leaveRekordbox();
     } else if (session_->settings.text("browser") == QLatin1String("rekordbox") && pages_->currentWidget() != browser_) {
+        qCInfo(lcWindow) << by << ": opening Rekordbox's browser (Settings > Browser is Rekordbox's)";
         openStreaming({});  // as BEATPORT does, on whatever Rekordbox's browser shows (started with Rekordbox if need be)
     } else {
+        const bool opening = pages_->currentWidget() != browser_;
+        qCInfo(lcWindow) << by << ":" << (opening ? "opening" : "closing") << "Wave's browser";
+        // Wave's own browser: no Rekordbox browser window may still be up over it.
+        for (quintptr hwnd : splitWindows_)
+            if (host::alive(hwnd)) {
+                host::stash(hwnd);
+                qCInfo(lcWindow) << "Rekordbox's browser was still up as Wave's opened: put away" << QString::number(hwnd, 16);
+            }
         toggleBrowser(byKnob);
     }
 }
@@ -1383,6 +1403,7 @@ void MainWindow::showRekordbox() {
 
 void MainWindow::changeEvent(QEvent *e) {
     // Back in Wave after Rekordbox was shown: on top again, unless Wave is stepping aside for a question.
+    if (e->type() == QEvent::ActivationChange && isActiveWindow()) steppedBack_ = false;  // back in Wave
     if (e->type() == QEvent::ActivationChange && isActiveWindow() && aside_.isEmpty() && !rekordboxBrowsing_) {
         setOnTop(session_->settings.flag("always_on_top"));
         rekordboxShown_ = false;
@@ -1431,7 +1452,9 @@ bool MainWindow::eventFilter(QObject *o, QEvent *e) {
     // A tap on the search box with Windows' keyboard chosen: Windows' own keyboard comes up.
     if (e->type() == QEvent::MouseButtonPress && session_->settings.text("keyboard") == QLatin1String("windows") &&
         o->inherits("QLineEdit") && static_cast<QWidget *>(o)->window() == this)
-        QTimer::singleShot(300, this, [] { touch::showWindowsKeyboard(); });  // after Windows' own reaction to the tap
+        QTimer::singleShot(300, this, [this] {  // after Windows' own reaction to the tap
+            if (!touch::windowsKeyboardShown() && !touch::onScreenKeyboardShown()) showKeyboard();
+        });
     return QMainWindow::eventFilter(o, e);
 }
 
@@ -1456,7 +1479,7 @@ void MainWindow::setView(const QString &key, const QVariant &value) {
     if (key == "zoom_beats") session_->endKnobZoom();  // a zoom picked in Settings takes over from the sampler knob
     if (key == "keep_awake") keepAwake(value.toBool());
     if (key == "tap_to_open") browser_->setOpenOn(value.toString());
-    if (key == "keyboard") { browser_->setKeyboard(value.toString()); touch_.apply(); }
+    if (key == "keyboard") { browser_->setKeyboard(value.toString()); touch_.apply(); syncNav(); }
     if (key == "touch_keyboard_off") touch_.apply();
     if ((key == "keyboard" || key == "touch_keyboard_off") && settings_) settings_->refresh();
     if (key == "dim") static_cast<Dimmer *>(dimmer_)->refresh();
@@ -1564,6 +1587,26 @@ void MainWindow::installRekordbox(const QString &archive) {
     setup_.run(archive);
 }
 
+void MainWindow::toggleKeyboard() {
+    if (touch::windowsKeyboardShown() || touch::onScreenKeyboardShown()) { touch::hideKeyboards(); return; }
+    showKeyboard();
+}
+
+void MainWindow::showKeyboard() {
+    // Windows' touch keyboard; if it doesn't come up (no desktop running, Wave as the only screen), its classic
+    // On-Screen Keyboard, which always does. Rekordbox's window, when it's in Wave, gets the keys: it's made the active
+    // window again, as the tap on Wave's button took that away.
+    touch::showWindowsKeyboard();
+    const quintptr target = rekordboxBrowsing_ ? rekordboxBrowsing_->hwnd : 0;
+    if (target) QTimer::singleShot(150, this, [target] { host::activate(target); });
+    QTimer::singleShot(800, this, [this, target] {
+        if (touch::windowsKeyboardShown() || touch::onScreenKeyboardShown()) return;
+        qCInfo(lcWindow) << "Windows' touch keyboard didn't come up: its On-Screen Keyboard instead";
+        touch::showOnScreenKeyboard();
+        if (target) QTimer::singleShot(400, this, [target] { host::activate(target); });
+    });
+}
+
 void MainWindow::sendDiagnostics() {
     // Wave's log as a GitHub issue, for whoever fixes Wave: the page opens filled in, the DJ presses Submit.
     QString log;
@@ -1585,9 +1628,18 @@ void MainWindow::sendDiagnostics() {
     QGuiApplication::clipboard()->setText(report.full);
     QDesktopServices::openUrl(diagnostics::issueUrl(QStringLiteral("https://github.com/palermostest25/rkbx_wave_den"), report));
     qCInfo(lcWindow) << "Diagnostics opened on GitHub:" << report.body.size() << "characters on the page," << report.full.size() << "on the clipboard";
-    showBanner(QStringLiteral("GitHub is open with Wave's diagnostics: press Submit new issue there (a longer log is on the clipboard)"), "info", {}, {},
-               15000, "diagnostics");
-    showMinimized();  // the browser opens behind a full-screen Wave
+    if (appliance()) {
+        // No taskbar to bring a minimised Wave back: Wave steps back behind the web browser instead, and is there again
+        // when the browser closes.
+        steppedBack_ = true;  // until Wave is active again (ensureDisplay would put it back on top meanwhile)
+        setOnTop(false);
+        showBanner(QStringLiteral("GitHub opens in your web browser: press Submit new issue there, then close the browser to come back"), "info", {},
+                   {}, 20000, "diagnostics");
+    } else {
+        showBanner(QStringLiteral("GitHub is open with Wave's diagnostics: press Submit new issue there (a longer log is on the clipboard)"), "info", {},
+                   {}, 15000, "diagnostics");
+        showMinimized();  // the browser opens behind a full-screen Wave
+    }
 }
 
 void MainWindow::openLog() {
@@ -1670,7 +1722,7 @@ void MainWindow::ensureDisplay() {
     const QString key = session_->settings.displayKey();
     // On top as set, unless Wave stepped aside for Rekordbox (a question, a sign-in, its own window): Windows can
     // drop it (waking from sleep, another full-screen app), so it's put back each time the monitor is checked.
-    if (aside_.isEmpty() && !rekordboxBrowsing_ && !isMinimized())
+    if (aside_.isEmpty() && !rekordboxBrowsing_ && !isMinimized() && !steppedBack_)
         setOnTop(session_->settings.flag("always_on_top"));
     QScreen *found = nullptr;
     for (QScreen *s : QGuiApplication::screens()) if (screenKey(s) == key) found = s;

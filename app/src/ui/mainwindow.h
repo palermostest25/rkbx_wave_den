@@ -70,7 +70,9 @@ public:
     void installWave();
     void openLog();
     void sendDiagnostics();
-    void showPowerMenu();          // appliance mode: sleep, restart, shut down, or Windows' desktop
+    void showPowerMenu();
+    void toggleKeyboard();         // ⌨: Windows' keyboard up (or its On-Screen Keyboard), or away
+    void showKeyboard();          // appliance mode: sleep, restart, shut down, or Windows' desktop
     void powerOff(bool restart);  // the log as a GitHub issue, filled in for the DJ to submit
     void persist();
     void firstRun(bool install, bool setup);
@@ -129,7 +131,8 @@ private:
     QWidget *root_;
     QFrame *toolbar_;
     Segmented *count_;
-    QPushButton *browseButton_, *rekordboxButton_, *installButton_, *connectButton_, *updateButton_, *settingsButton_, *minimiseButton_, *closeButton_, *prefsButton_;
+    QPushButton *browseButton_, *rekordboxButton_, *installButton_, *connectButton_, *updateButton_, *settingsButton_, *minimiseButton_, *closeButton_, *prefsButton_,
+        *keyboardButton_ = nullptr;
     QLabel *status_, *master_, *battery_, *clock_;
     QFrame *banner_;
     QLabel *bannerText_;
@@ -166,7 +169,8 @@ private:
     double minimisedAt_ = 0;
     quintptr mainTaken_ = 0, prefsTaken_ = 0;
     bool onTop_ = false;
-    bool powering_ = false;  // restarting or shutting down (appliance mode): closing for real  // as last set, for the log  // Rekordbox's main window and Preferences, as Wave last took them
+    bool powering_ = false;
+    bool steppedBack_ = false;  // behind another app on purpose (SEND TO GITHUB in appliance mode), until Wave is active again  // restarting or shutting down (appliance mode): closing for real  // as last set, for the log  // Rekordbox's main window and Preferences, as Wave last took them
     bool splitAsked_ = false;
     quintptr splitWindow_ = 0;
     double splitReshownLogged_ = 0, splitScanAt_ = 0;

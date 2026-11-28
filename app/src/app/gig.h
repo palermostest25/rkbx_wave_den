@@ -53,6 +53,11 @@ int mode();                                 // Windows' setting now
 bool setMode(int value);
 void showWindowsKeyboard();                 // Windows' touch keyboard up, for the field that has focus
 bool windowsKeyboardShown();
+// Windows' classic On-Screen Keyboard (osk.exe): works with or without Windows' desktop running, where the touch
+// keyboard may not appear (Wave as the only screen). Used when the touch keyboard doesn't come up.
+void showOnScreenKeyboard();
+bool onScreenKeyboardShown();
+void hideKeyboards();                       // either one, whichever is up
 
 // Off while Wave runs with its own keyboard, back as it was when Wave closes. The setting to put back is
 // kept in Wave's settings, so a Wave that crashed restores it the next time.

@@ -260,7 +260,33 @@ void showWindowsKeyboard() {
         tip->Release();
     }
 }
+
+void showOnScreenKeyboard() {
+    if (onScreenKeyboardShown()) return;
+    wchar_t path[MAX_PATH];
+    if (ExpandEnvironmentStringsW(L"%SystemRoot%\\System32\\osk.exe", path, MAX_PATH))
+        ShellExecuteW(nullptr, L"open", path, nullptr, nullptr, SW_SHOWNOACTIVATE);
+}
+
+bool onScreenKeyboardShown() {
+    HWND osk = FindWindowW(L"OSKMainClass", nullptr);
+    return osk && IsWindowVisible(osk);
+}
+
+void hideKeyboards() {
+    if (HWND osk = FindWindowW(L"OSKMainClass", nullptr)) PostMessageW(osk, WM_CLOSE, 0, 0);
+    if (!windowsKeyboardShown()) return;
+    ITipInvocation *tip = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_UIHostNoLaunch, nullptr, CLSCTX_INPROC_HANDLER | CLSCTX_LOCAL_SERVER, IID_ITipInvocation,
+                                   reinterpret_cast<void **>(&tip))) && tip) {
+        tip->Toggle(GetDesktopWindow());
+        tip->Release();
+    }
+}
 #else
+void showOnScreenKeyboard() {}
+bool onScreenKeyboardShown() { return false; }
+void hideKeyboards() {}
 bool windowsKeyboardShown() { return false; }
 bool available() { return false; }
 int mode() { return kNoKeyboard; }
