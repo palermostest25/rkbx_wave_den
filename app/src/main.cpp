@@ -9,6 +9,10 @@
 #include "ui/mainwindow.h"
 
 #include <QApplication>
+
+#include <algorithm>
+#include <cmath>
+
 #include <QCommandLineParser>
 #include <QDir>
 #include <QIcon>
@@ -41,6 +45,13 @@ public:
     void setText(const QString &text) {
         if (text != text_) { text_ = text; update(); }
     }
+    // The loading bar: where starting has got to (0 to 1). It glides there rather than jumping.
+    void setProgress(double target) {
+        target_ = std::clamp(target, 0.0, 1.0);
+        shown_ += (target_ - shown_) * .18;
+        if (std::abs(target_ - shown_) < .002) shown_ = target_;
+        update();
+    }
 
 protected:
     void paintEvent(QPaintEvent *) override {
@@ -62,10 +73,24 @@ protected:
         p.setFont(f);
         p.setPen(QColor("#8d96a0"));
         p.drawText(QRectF(0, art.bottom() + h * .11, width(), h * .05), Qt::AlignCenter, text_);
+        // The bar, in Rekordbox Wave's blue, under the words.
+        const double barW = std::min(width() * .32, h * .55), barH = std::max(4.0, h * .006);
+        const QRectF track(width() / 2.0 - barW / 2, art.bottom() + h * .18, barW, barH);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#22262c"));
+        p.drawRoundedRect(track, barH / 2, barH / 2);
+        if (shown_ > 0) {
+            p.setBrush(QColor("#1f8fff"));
+            p.drawRoundedRect(QRectF(track.left(), track.top(), std::max(barH, track.width() * shown_), barH), barH / 2, barH / 2);
+        }
     }
 
 private:
     QString text_ = QStringLiteral("Starting…");
+    double target_ = 0, shown_ = 0;
+
+public:
+    void finish() { target_ = shown_ = 1; update(); }  // full, as it fades
 };
 }  // namespace
 
@@ -146,6 +171,14 @@ int main(int argc, char **argv) {
             const bool live = f && f->state == wave::host::State::Live;
             const bool noRekordbox = !wave::host::rekordboxPid() && t > 3;
             splash->setText(live ? QStringLiteral("Ready") : session.status().isEmpty() ? QStringLiteral("Starting…") : session.status());
+            // Wave up, then Rekordbox found, starting, connected: each a stretch of the bar, creeping on while it waits.
+            const auto state = f ? f->state : wave::host::State::Absent;
+            const double creep = 1 - std::exp(-t / 12);
+            const double progress = live ? 1.0
+                                  : state == wave::host::State::Starting || state == wave::host::State::Busy ? .45 + .4 * creep
+                                  : wave::host::rekordboxPid() ? .3 + .15 * creep
+                                  : .08 + .2 * creep;
+            splash->setProgress(noRekordbox && t > 3 ? 1.0 : progress);
             // Above Wave and anything Rekordbox opens while it starts; raised only when something covers it, as raising
             // it again and again made it flicker.
             const HWND own = reinterpret_cast<HWND>(splash->winId());
@@ -155,6 +188,7 @@ int main(int argc, char **argv) {
             if (t < 1.2 || (!live && !noRekordbox && t < 15)) return;
             poll->stop();
             poll->deleteLater();
+            splash->finish();
             window.raise();
             window.activateWindow();
             const double from = wave::now();

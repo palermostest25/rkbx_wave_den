@@ -26,6 +26,14 @@
 .PARAMETER KeepBootScreen
     Leave Windows' logo and spinner at boot.
 
+.PARAMETER NoFastStartup
+    Leave fast startup off: for a computer that also boots another system (another Windows, Linux, Bliss OS), which
+    would otherwise find this Windows' drive half-asleep.
+
+.PARAMETER AtBoot
+    Used by the one-line installer: run at startup (as SYSTEM) until everything is applied, restarting as Windows needs,
+    then remove its own startup task and restart into Wave.
+
 .PARAMETER DryRun
     Only say what would be done.
 
@@ -39,6 +47,8 @@ param(
     [string]$WavePath,
     [switch]$KeepWindowsKeys,
     [switch]$KeepBootScreen,
+    [switch]$NoFastStartup,
+    [switch]$AtBoot,
     [switch]$DryRun
 )
 
@@ -159,9 +169,15 @@ Step 'lid and power button: sleep' {
     }
     & powercfg.exe /setactive SCHEME_CURRENT | Out-Null
 }
-Step 'fast startup on' {
-    & powercfg.exe /hibernate on | Out-Null
-    Set-Value 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled' 1
+if ($NoFastStartup) {
+    Step 'fast startup off (another system boots from this computer)' {
+        Set-Value 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled' 0
+    }
+} else {
+    Step 'fast startup on' {
+        & powercfg.exe /hibernate on | Out-Null
+        Set-Value 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled' 1
+    }
 }
 
 # --- 5. Notifications ----------------------------------------------------------------------------------------------
@@ -195,5 +211,21 @@ if ($autologon.AutoAdminLogon -ne '1' -or $autologon.DefaultUserName -ne $User) 
     Write-Warning "Automatic sign-in as $User isn't set up yet: run Microsoft's Autologon (Sysinternals) for $User (see the guide), or Windows stops at its sign-in screen."
 }
 if ($DryRun) { Say 'Dry run finished: nothing was changed.' }
-elseif ($script:RestartNeeded) { Say 'Windows needs a restart to finish turning features on: restart, then run this again.' }
+elseif ($AtBoot) {
+    # The one-line installer's startup task: again after each restart Windows needs (three at most), then off, and
+    # one last restart into Wave.
+    $state = Join-Path $env:ProgramData 'RekordboxWave\appliance-boots.txt'
+    $boots = 0
+    if (Test-Path $state) { $boots = [int](Get-Content $state -ErrorAction SilentlyContinue | Select-Object -First 1) }
+    if ($script:RestartNeeded -and $boots -lt 3) {
+        Set-Content -Path $state -Value ($boots + 1)
+        Say 'Restarting to finish turning features on.'
+    } else {
+        Unregister-ScheduledTask -TaskName 'Rekordbox Wave appliance' -Confirm:$false -ErrorAction SilentlyContinue
+        Remove-Item $state -ErrorAction SilentlyContinue
+        Say 'Appliance set up: restarting into Rekordbox Wave.'
+    }
+    Restart-Computer -Force
+}
+elseif ($script:RestartNeeded) { Say 'Windows needs a restart to finish turning features on: restart, then run this again.'; exit 3010 }
 else { Say "Done. Restart: the computer starts straight into Rekordbox Wave as $User. Undo-WaveAppliance.ps1 puts everything back." }

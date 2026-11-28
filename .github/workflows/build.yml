@@ -184,7 +184,6 @@ jobs:
           name: python-wave-${{ matrix.os }}
           path: |
             dist/Rekordbox-Wave-*.exe
-            dist/Rekordbox-Wave-*.zip
             dist/*.dmg
           if-no-files-found: error
       - name: Smoke test packaged imports and entry point
@@ -361,8 +360,19 @@ jobs:
           if (-not $?) { throw "The setup's dry run failed" }
           & .\installer\iot\Undo-WaveAppliance.ps1 -User $env:USERNAME -DryRun
           if (-not $?) { throw "The undo's dry run failed" }
+          # The one-line installer: its checks and plan (no window, nothing changed), against the latest release.
+          $env:WAVE_IOT_TEST = 'plan'
+          & .\installer\iot\install-iot.ps1
+          if (-not $?) { throw "The one-line installer's plan failed" }
+          Remove-Item Env:\WAVE_IOT_TEST
+          # Published with this release's tag, so the one line installs this release's Wave and kit.
+          $tag = '${{ inputs.release_tag }}'
+          $installer = Get-Content installer\iot\install-iot.ps1 -Raw
+          if ($tag -like 'v*') { $installer = $installer.Replace('__WAVE_TAG__', $tag) }
+          Set-Content -Path dist\install-iot.ps1 -Value $installer -Encoding ASCII
+          Copy-Item installer\iot\Setup-WaveAppliance.ps1, installer\iot\Undo-WaveAppliance.ps1 dist\   # fetched by the one line
           New-Item -ItemType Directory -Force kit | Out-Null
-          Copy-Item installer\iot\*.ps1 kit\
+          Copy-Item installer\iot\Setup-WaveAppliance.ps1, installer\iot\Undo-WaveAppliance.ps1, dist\install-iot.ps1 kit\
           Copy-Item docs\windows-iot.md kit\GUIDE.md
           Set-Content kit\README.txt "Rekordbox Wave appliance kit for Windows 11 IoT Enterprise.`r`nRead GUIDE.md first (also at https://github.com/palermostest25/rkbx_wave_den/blob/main/docs/windows-iot.md).`r`nRun Setup-WaveAppliance.ps1 as an administrator; Undo-WaveAppliance.ps1 reverses it."
           Compress-Archive -Path kit\* -DestinationPath dist\Rekordbox-Wave-Windows-IoT-Kit.zip -Force
@@ -393,6 +403,7 @@ jobs:
           path: |
             dist/Rekordbox-Wave-*.exe
             dist/Rekordbox-Wave-*.zip
+            dist/*.ps1
             dist/*.dmg
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
