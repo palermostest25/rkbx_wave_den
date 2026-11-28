@@ -137,6 +137,11 @@ function Get-Checks {
         X64 = ($env:PROCESSOR_ARCHITECTURE -eq 'AMD64')
         FreeGB = $free; Online = $online; Others = ($others | Select-Object -Unique)
         Admin = (Is-Admin)
+        # Windows Update: a restart it's waiting for (features can't be turned on meanwhile), or still at work.
+        RebootPending = ((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
+                         (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'))
+        Updating = [bool](Get-Process -Name 'TiWorker', 'TrustedInstaller' -ErrorAction SilentlyContinue | Where-Object { $_.CPU -gt 0 })
+        AdminBlank = [WaveLsa]::BlankPassword($env:USERNAME)
     }
 }
 
@@ -313,6 +318,15 @@ public static class WaveLsa {
         u.MaximumLength = (UInt16)(s.Length * 2 + 2);
         return u;
     }
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool LogonUser(string user, string domain, string password, int type, int provider, out IntPtr token);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    // True when the account signs in with an empty password (or Windows refuses it only because it's empty: 1327).
+    public static bool BlankPassword(string user) {
+        IntPtr token;
+        if (LogonUser(user, ".", "", 2, 0, out token)) { CloseHandle(token); return true; }
+        return Marshal.GetLastWin32Error() == 1327;
+    }
     public static int Store(string key, string value) {
         LsaAttributes attributes = new LsaAttributes();
         attributes.Length = Marshal.SizeOf(typeof(LsaAttributes));
@@ -334,6 +348,7 @@ public static class WaveLsa {
 if ($Testing -eq 'plan') {
     $c = Get-Checks
     Write-Host "Edition $($c.Edition) (lockdown: $($c.Lockdown)), x64 $($c.X64), free $($c.FreeGB) GB, online $($c.Online), admin $($c.Admin), others: $($c.Others -join ', ')"
+    Write-Host "Restart pending $($c.RebootPending), updating $($c.Updating), blank admin password $($c.AdminBlank)"
     Write-Host "Controllers: $($Drivers.Count - 2) drivers from Rekordbox $RekordboxVersion"
     $r = Release-Digests
     foreach ($name in 'Rekordbox-Wave-Setup-Windows-x64.exe', 'Setup-WaveAppliance.ps1', 'Undo-WaveAppliance.ps1') {
@@ -406,7 +421,9 @@ $rows = @(
     @(($checks.Lockdown), "Windows: $($checks.Product) ($($checks.Edition))", 'Needs Windows 11 IoT Enterprise (or Enterprise / Education) for the appliance lockdown.'),
     @(($checks.X64), '64-bit (x64) processor', 'Rekordbox and Wave need an x64 computer.'),
     @(($checks.Online), 'Connected to the internet', 'Connect to Wi-Fi or a network cable, then start the installer again.'),
-    @(($checks.FreeGB -ge 15), "$($checks.FreeGB) GB free", 'Needs about 15 GB free.')
+    @(($checks.FreeGB -ge 15), "$($checks.FreeGB) GB free", 'Needs about 15 GB free.'),
+    @((-not $checks.RebootPending), 'No Windows update waiting for a restart', 'Windows has installed updates and waits for a restart: restart, then run the line again.'),
+    @((-not $checks.AdminBlank), "Your account ($env:USERNAME) has a password", 'Give it one first (Ctrl+Alt+Del > Change a password, Old password empty), then run the line again.')
 )
 $y = 64
 $ok = $true
@@ -417,6 +434,7 @@ foreach ($r in $rows) {
     if (-not $r[0]) { $p1.Controls.Add((New-Label $r[2] 70 ($y + 26) 680 24 $font $dim)); $ok = $false; $y += 26 }
     $y += 40
 }
+if ($checks.Updating) { $p1.Controls.Add((New-Label 'Windows Update seems busy in the background: best let it finish (Settings > Windows Update) before installing.' 24 ($y - 6) 730 26 $font $red)); $y += 24 }
 $othersText = if ($checks.Others) { "Another system boots from this computer ($($checks.Others -join ', ')): fast startup stays off, so it never finds this Windows half-asleep." } else { 'No other system found on this computer.' }
 $p1.Controls.Add((New-Label $othersText 24 ($y + 10) 730 50 $font $dim))
 $p1.Controls.Add((New-Label 'It installs Microsoft WebView2, Rekordbox 7.2.19, your controller''s driver and Rekordbox Wave, sets up the DJ account to sign in by itself, and makes Wave its only screen. Your other accounts keep Windows'' desktop.' 24 ($y + 64) 730 70 $font $dim))
