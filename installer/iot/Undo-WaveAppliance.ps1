@@ -6,7 +6,7 @@
     Run from an administrator account. Reverses each part of the appliance setup: Shell Launcher for the DJ account,
     the Keyboard Filter's blocked keys, the unbranded boot and sign-in, notifications and the Windows Update policy.
     Sleep on the lid and power button and fast startup are left on (Windows' own defaults on most laptops).
-    Rekordbox Wave, Rekordbox and the DJ account are not touched; automatic sign-in is turned off in Autologon.
+    Rekordbox Wave, Rekordbox and the DJ account are not touched; automatic sign-in is turned off.
 
 .PARAMETER User
     The DJ account the appliance was set up for.
@@ -82,6 +82,12 @@ Step "notifications for $User again" {
         if (-not $loaded) { [gc]::Collect(); Start-Sleep -Milliseconds 500; & reg.exe unload 'HKU\WaveAppliance' | Out-Null }
     }
 }
+Step 'automatic sign-in off, and the installer''s startup task removed' {
+    $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    Set-ItemProperty -Path $winlogon -Name 'AutoAdminLogon' -Value '0'
+    Remove-Value $winlogon 'DefaultPassword'
+    Unregister-ScheduledTask -TaskName 'Rekordbox Wave appliance' -Confirm:$false -ErrorAction SilentlyContinue
+}
 Step "Windows Update as Windows' default again" {
     $au = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
     foreach ($name in 'NoAutoUpdate', 'AUOptions', 'NoAutoRebootWithLoggedOnUsers') { Remove-Value $au $name }
@@ -89,4 +95,4 @@ Step "Windows Update as Windows' default again" {
 
 Write-Host ''
 if ($DryRun) { Write-Host 'Dry run finished: nothing was changed.' }
-else { Write-Host "Done. Turn automatic sign-in off in Autologon if you like, then restart: $User signs in to Windows' desktop." }
+else { Write-Host "Done. Restart: Windows asks who signs in, and $User gets Windows' desktop." }
