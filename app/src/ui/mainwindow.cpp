@@ -555,12 +555,23 @@ void MainWindow::showPage(const QString &name) {
 
 void MainWindow::browse(bool byKnob) {
     // BROWSE on screen, or VIEW on the controller: the browser chosen in Settings opens, or closes.
+    const char *by = byKnob ? "VIEW" : "BROWSE";
     if (rekordboxBrowsing_ || pendingStreaming_) {
+        qCInfo(lcWindow) << by << ": closing Rekordbox's browser" << (rekordboxBrowsing_ ? rekordboxBrowsing_->service : *pendingStreaming_);
         if (pendingStreaming_) { pendingStreaming_.reset(); hideBanner("streaming"); }
         leaveRekordbox();
     } else if (session_->settings.text("browser") == QLatin1String("rekordbox") && pages_->currentWidget() != browser_) {
+        qCInfo(lcWindow) << by << ": opening Rekordbox's browser (Settings > Browser is Rekordbox's)";
         openStreaming({});  // as BEATPORT does, on whatever Rekordbox's browser shows (started with Rekordbox if need be)
     } else {
+        const bool opening = pages_->currentWidget() != browser_;
+        qCInfo(lcWindow) << by << ":" << (opening ? "opening" : "closing") << "Wave's browser";
+        // Wave's own browser: no Rekordbox browser window may still be up over it.
+        for (quintptr hwnd : splitWindows_)
+            if (host::alive(hwnd)) {
+                host::stash(hwnd);
+                qCInfo(lcWindow) << "Rekordbox's browser was still up as Wave's opened: put away" << QString::number(hwnd, 16);
+            }
         toggleBrowser(byKnob);
     }
 }
@@ -1383,6 +1394,7 @@ void MainWindow::showRekordbox() {
 
 void MainWindow::changeEvent(QEvent *e) {
     // Back in Wave after Rekordbox was shown: on top again, unless Wave is stepping aside for a question.
+    if (e->type() == QEvent::ActivationChange && isActiveWindow()) steppedBack_ = false;  // back in Wave
     if (e->type() == QEvent::ActivationChange && isActiveWindow() && aside_.isEmpty() && !rekordboxBrowsing_) {
         setOnTop(session_->settings.flag("always_on_top"));
         rekordboxShown_ = false;
@@ -1585,9 +1597,18 @@ void MainWindow::sendDiagnostics() {
     QGuiApplication::clipboard()->setText(report.full);
     QDesktopServices::openUrl(diagnostics::issueUrl(QStringLiteral("https://github.com/palermostest25/rkbx_wave_den"), report));
     qCInfo(lcWindow) << "Diagnostics opened on GitHub:" << report.body.size() << "characters on the page," << report.full.size() << "on the clipboard";
-    showBanner(QStringLiteral("GitHub is open with Wave's diagnostics: press Submit new issue there (a longer log is on the clipboard)"), "info", {}, {},
-               15000, "diagnostics");
-    showMinimized();  // the browser opens behind a full-screen Wave
+    if (appliance()) {
+        // No taskbar to bring a minimised Wave back: Wave steps back behind the web browser instead, and is there again
+        // when the browser closes.
+        steppedBack_ = true;  // until Wave is active again (ensureDisplay would put it back on top meanwhile)
+        setOnTop(false);
+        showBanner(QStringLiteral("GitHub opens in your web browser: press Submit new issue there, then close the browser to come back"), "info", {},
+                   {}, 20000, "diagnostics");
+    } else {
+        showBanner(QStringLiteral("GitHub is open with Wave's diagnostics: press Submit new issue there (a longer log is on the clipboard)"), "info", {},
+                   {}, 15000, "diagnostics");
+        showMinimized();  // the browser opens behind a full-screen Wave
+    }
 }
 
 void MainWindow::openLog() {
@@ -1670,7 +1691,7 @@ void MainWindow::ensureDisplay() {
     const QString key = session_->settings.displayKey();
     // On top as set, unless Wave stepped aside for Rekordbox (a question, a sign-in, its own window): Windows can
     // drop it (waking from sleep, another full-screen app), so it's put back each time the monitor is checked.
-    if (aside_.isEmpty() && !rekordboxBrowsing_ && !isMinimized())
+    if (aside_.isEmpty() && !rekordboxBrowsing_ && !isMinimized() && !steppedBack_)
         setOnTop(session_->settings.flag("always_on_top"));
     QScreen *found = nullptr;
     for (QScreen *s : QGuiApplication::screens()) if (screenKey(s) == key) found = s;
