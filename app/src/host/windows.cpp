@@ -276,6 +276,24 @@ bool Automation::read(quintptr hwnd, QStringList *texts, QStringList *buttons) {
     return ok;
 }
 
+bool Automation::focusedEdit(uint32_t pid) {
+    if (!automation_) return false;
+    IUIAutomationElement *focused = nullptr;
+    if (FAILED(static_cast<IUIAutomation *>(automation_)->GetFocusedElement(&focused)) || !focused) return false;
+    int owner = 0;
+    CONTROLTYPEID type = 0;
+    focused->get_CurrentProcessId(&owner);
+    focused->get_CurrentControlType(&type);
+    BOOL readOnly = TRUE;
+    IUIAutomationValuePattern *value = nullptr;
+    if (SUCCEEDED(focused->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern), reinterpret_cast<void **>(&value))) && value) {
+        value->get_CurrentIsReadOnly(&readOnly);
+        value->Release();
+    }
+    focused->Release();
+    return uint32_t(owner) == pid && (type == UIA_EditControlTypeId || (type == UIA_DocumentControlTypeId && !readOnly));
+}
+
 bool Automation::press(quintptr hwnd, const QString &button) {
     if (!automation_) return false;
     bool pressed = false;
@@ -353,6 +371,7 @@ Automation::Automation() {}
 Automation::~Automation() {}
 bool Automation::read(quintptr, QStringList *, QStringList *) { return false; }
 bool Automation::press(quintptr, const QString &) { return false; }
+bool Automation::focusedEdit(uint32_t) { return false; }
 bool Automation::select(quintptr, const QString &) { return false; }
 
 #endif

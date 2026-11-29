@@ -67,6 +67,8 @@ public:
     bool press(quintptr hwnd, const QString &button);
     // Selects (or invokes) the first list or tree item of the window whose name starts with ``name``.
     bool select(quintptr hwnd, const QString &name);
+    // Whether the control with the keyboard focus is a text box of process ``pid`` (Rekordbox's search, a sign-in field).
+    bool focusedEdit(uint32_t pid);
 
 private:
     void *automation_ = nullptr;
