@@ -64,6 +64,25 @@ QString windowList(uint32_t pid, quintptr wave) {
     return out.join(' ');
 }
 
+// A keyboard, drawn: Wave's toolbar font has no keyboard symbol.
+QIcon keyboardIcon() {
+    QPixmap pix(120, 80);
+    pix.fill(Qt::transparent);
+    QPainter p(&pix);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const QColor ink("#f1f3f5");
+    p.setPen(QPen(ink, 6));
+    p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(QRectF(5, 5, 110, 70), 12, 12);
+    p.setPen(Qt::NoPen);
+    p.setBrush(ink);
+    for (int row = 0; row < 2; ++row)
+        for (int col = 0; col < 7; ++col) p.drawRoundedRect(QRectF(17 + col * 13, 18 + row * 15, 8, 8), 2, 2);
+    p.drawRoundedRect(QRectF(32, 51, 56, 9), 3, 3);  // the space bar
+    p.end();
+    return QIcon(pix);
+}
+
 // The booth dimmer: a black veil over the whole window that touches pass straight through.
 class Dimmer : public QWidget {
 public:
@@ -158,7 +177,9 @@ MainWindow::MainWindow(Session *session, QWidget *parent)
     if (session_->demo()) rekordboxButton_->hide();
     top->addWidget(rekordboxButton_);
     // Windows' keyboard, for typing in Rekordbox's own fields (Beatport's search and sign-in) or, chosen in Settings, Wave's.
-    keyboardButton_ = toolbarButton(QString(QChar(0x2328)), [this] { toggleKeyboard(); });
+    keyboardButton_ = toolbarButton(QString(), [this] { toggleKeyboard(); });
+    keyboardButton_->setIcon(keyboardIcon());
+    keyboardButton_->setIconSize(QSize(30, 20));
     keyboardButton_->setAccessibleName(QStringLiteral("Keyboard"));
     keyboardButton_->setToolTip(QStringLiteral("Windows' touch keyboard (or its On-Screen Keyboard)"));
     keyboardButton_->hide();
@@ -845,6 +866,9 @@ void MainWindow::watch() {
         }
     }
     putAwayStrays();
+#ifdef Q_OS_WIN
+    watchTextFocus();
+#endif
     if (midi_ && !session_->demo()) {
         const auto f = session_->lastFrame();
         const bool live = f && f->state == host::State::Live;
@@ -1453,7 +1477,7 @@ bool MainWindow::eventFilter(QObject *o, QEvent *e) {
     if (e->type() == QEvent::MouseButtonPress && session_->settings.text("keyboard") == QLatin1String("windows") &&
         o->inherits("QLineEdit") && static_cast<QWidget *>(o)->window() == this)
         QTimer::singleShot(300, this, [this] {  // after Windows' own reaction to the tap
-            if (!touch::windowsKeyboardShown() && !touch::onScreenKeyboardShown()) showKeyboard();
+            if (!touch::windowsKeyboardShown() && !touch::onScreenKeyboardShown()) showKeyboard(false);
         });
     return QMainWindow::eventFilter(o, e);
 }
@@ -1592,18 +1616,41 @@ void MainWindow::toggleKeyboard() {
     showKeyboard();
 }
 
-void MainWindow::showKeyboard() {
-    // Windows' touch keyboard; if it doesn't come up (no desktop running, Wave as the only screen), its classic
+void MainWindow::showKeyboard(bool refocus) {
+    // Windows' touch keyboard; if none has come up 1.5 s later (no desktop running, Wave as the only screen), its classic
     // On-Screen Keyboard, which always does. Rekordbox's window, when it's in Wave, gets the keys: it's made the active
-    // window again, as the tap on Wave's button took that away.
+    // window again, as a tap on Wave's button took that away.
     touch::showWindowsKeyboard();
     const quintptr target = rekordboxBrowsing_ ? rekordboxBrowsing_->hwnd : 0;
-    if (target) QTimer::singleShot(150, this, [target] { host::activate(target); });
-    QTimer::singleShot(800, this, [this, target] {
+    if (target && refocus) QTimer::singleShot(150, this, [target] { host::activate(target); });
+    QTimer::singleShot(1500, this, [this, target, refocus] {
         if (touch::windowsKeyboardShown() || touch::onScreenKeyboardShown()) return;
         qCInfo(lcWindow) << "Windows' touch keyboard didn't come up: its On-Screen Keyboard instead";
         touch::showOnScreenKeyboard();
-        if (target) QTimer::singleShot(400, this, [target] { host::activate(target); });
+        if (target && refocus) QTimer::singleShot(400, this, [target] { host::activate(target); });
+    });
+}
+
+void MainWindow::watchTextFocus() {
+    // While one of Rekordbox's windows is in Wave: a tap into one of its text boxes (Beatport's search, a sign-in) brings
+    // the keyboard up, as Windows would with its desktop running. Asked of Windows' accessibility, off the UI thread.
+    if (!rekordboxBrowsing_ || focusAsking_) { if (!rekordboxBrowsing_) inTextBox_ = false; return; }
+    const auto f = session_->lastFrame();
+    const uint32_t pid = f && f->pid ? f->pid : host::rekordboxPid();
+    if (!pid) return;
+    focusAsking_ = true;
+    QThreadPool::globalInstance()->start([this, pid] {
+        host::Automation automation;
+        const bool edit = automation.focusedEdit(pid);
+        QMetaObject::invokeMethod(this, [this, edit] {
+            focusAsking_ = false;
+            const bool entered = edit && !inTextBox_;
+            inTextBox_ = edit;
+            if (entered && rekordboxBrowsing_ && !touch::windowsKeyboardShown() && !touch::onScreenKeyboardShown()) {
+                qCInfo(lcWindow) << "A text box in Rekordbox: keyboard up";
+                showKeyboard(false);
+            }
+        });
     });
 }
 

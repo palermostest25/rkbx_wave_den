@@ -7,7 +7,7 @@ into Wave the way a CDJ does:
 - no Windows desktop, taskbar, Start menu, sign-in screen, logo or spinner: black, then Wave's own loading screen;
 - the Windows key and its shortcuts do nothing on the DJ account;
 - no notifications over Wave, and no Windows updates or restarts unless you choose them;
-- the lid and the power button put it to sleep, and it wakes into Wave in a second or two;
+- the lid and the power button put it to sleep, and it wakes into Wave in a second or two, with no password;
 - if Wave ever crashes, Windows starts it again.
 
 It uses **Windows 11 IoT Enterprise LTSC 2024**, the Windows made for single-purpose machines: its lockdown features

@@ -72,7 +72,9 @@ public:
     void sendDiagnostics();
     void showPowerMenu();
     void toggleKeyboard();         // ⌨: Windows' keyboard up (or its On-Screen Keyboard), or away
-    void showKeyboard();          // appliance mode: sleep, restart, shut down, or Windows' desktop
+    void showKeyboard(bool refocus = true);
+    void watchTextFocus();          // Rekordbox's text box focused: the keyboard up
+    bool focusAsking_ = false, inTextBox_ = false;          // appliance mode: sleep, restart, shut down, or Windows' desktop
     void powerOff(bool restart);  // the log as a GitHub issue, filled in for the DJ to submit
     void persist();
     void firstRun(bool install, bool setup);

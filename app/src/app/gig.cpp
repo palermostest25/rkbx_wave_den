@@ -15,6 +15,7 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <dwmapi.h>
 #include <initguid.h>
 #include <objbase.h>
 #include <shobjidl.h>
@@ -230,7 +231,27 @@ bool setMode(int value) {
     return ok;
 }
 
+namespace {
+// Windows 11's touch keyboard is TextInputHost's "Windows Input Experience" window, cloaked while hidden; Windows 10's
+// is TabTip's IPTip_Main_Window.
+bool keyboardWindowShown() {
+    if (HWND tip = FindWindowW(L"IPTip_Main_Window", nullptr); tip && IsWindowVisible(tip)) {
+        RECT r{};
+        if (GetWindowRect(tip, &r) && r.bottom - r.top > 50) return true;
+    }
+    HWND w = nullptr;
+    while ((w = FindWindowExW(nullptr, w, L"Windows.UI.Core.CoreWindow", L"Windows Input Experience")) != nullptr) {
+        DWORD cloaked = 0;
+        DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked);
+        RECT r{};
+        if (IsWindowVisible(w) && !cloaked && GetWindowRect(w, &r) && r.bottom - r.top > 50) return true;
+    }
+    return false;
+}
+}  // namespace
+
 bool windowsKeyboardShown() {
+    if (keyboardWindowShown()) return true;
     // The input pane's own answer: where the touch keyboard is on screen, empty while it is hidden.
     IFrameworkInputPane *pane = nullptr;
     bool shown = false;
